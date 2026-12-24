@@ -9,7 +9,7 @@ import {
   AlertCircle,
   HelpCircle
 } from 'lucide-react';
-import { CapRules, RosterTier, Team } from '../../types/nba';
+import { CapRules, RosterTier, TaxBracket, Team } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 
 interface RosterValueAllocationPageProps {
@@ -17,13 +17,15 @@ interface RosterValueAllocationPageProps {
   selectedTeamId: string;
   onSelectTeam: (teamId: string) => void;
   rules: CapRules;
+  taxBrackets: TaxBracket[];
 }
 
 export const RosterValueAllocationPage: React.FC<RosterValueAllocationPageProps> = ({
   teams,
   selectedTeamId,
   onSelectTeam,
-  rules
+  rules,
+  taxBrackets
 }) => {
   const [activeTierHover, setActiveTierHover] = useState<RosterTier | null>(null);
 
@@ -32,8 +34,8 @@ export const RosterValueAllocationPage: React.FC<RosterValueAllocationPageProps>
   }, [teams, selectedTeamId]);
 
   const summary = useMemo(() => {
-    return calculateTeamSummary(currentTeam.id, currentTeam.roster, rules, currentTeam.isRepeaterTaxpayer);
-  }, [currentTeam, rules]);
+    return calculateTeamSummary(currentTeam.id, currentTeam.roster, rules, currentTeam.isRepeaterTaxpayer, taxBrackets);
+  }, [currentTeam, rules, taxBrackets]);
 
   // League averages for comparison
   const leagueAverages = useMemo(() => {
@@ -44,7 +46,7 @@ export const RosterValueAllocationPage: React.FC<RosterValueAllocationPageProps>
     let totalPayroll = 0;
 
     teams.forEach(t => {
-      const s = calculateTeamSummary(t.id, t.roster, rules);
+      const s = calculateTeamSummary(t.id, t.roster, rules, t.isRepeaterTaxpayer, taxBrackets);
       totalStar += s.starSpend;
       totalStarter += s.starterSpend;
       totalRotation += s.rotationSpend;

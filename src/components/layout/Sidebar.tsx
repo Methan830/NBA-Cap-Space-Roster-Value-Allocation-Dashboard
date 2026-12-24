@@ -10,8 +10,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { NavPage } from './Header';
-import { SeasonYear, Team } from '../../types/nba';
-import { CBA_RULES_BY_SEASON } from '../../data/cbaRules';
+import { CapRules, SeasonYear, Team } from '../../types/nba';
 import { formatCurrency } from '../../utils/capCalculations';
 
 interface SidebarProps {
@@ -22,6 +21,7 @@ interface SidebarProps {
   selectedTeamId: string;
   onSelectTeam: (teamId: string) => void;
   teams: Team[];
+  cbaRulesBySeason: Record<SeasonYear, CapRules>;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -31,9 +31,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSeasonChange,
   selectedTeamId,
   onSelectTeam,
-  teams
+  teams,
+  cbaRulesBySeason
 }) => {
-  const currentRules = CBA_RULES_BY_SEASON[currentSeason];
+  const currentRules = cbaRulesBySeason[currentSeason];
 
   const navLinks = [
     { id: 'league' as NavPage, label: 'League Overview', icon: LayoutDashboard, desc: '30 Team Cap Standings' },

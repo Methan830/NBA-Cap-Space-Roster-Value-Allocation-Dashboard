@@ -15,11 +15,9 @@ import {
   UserPlus,
   DollarSign
 } from 'lucide-react';
-import { CapRules, FinancialStatus, FreeAgentCandidate, Player, SavedScenario, SeasonYear, Team } from '../../types/nba';
+import { ApronRestrictions, CapRules, FinancialStatus, FreeAgentCandidate, Player, SavedScenario, SeasonYear, TaxBracket, Team } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent, getRosterTier } from '../../utils/capCalculations';
-import { FREE_AGENTS_POOL } from '../../data/freeAgentsData';
 import { ApronIndicator } from '../common/ApronIndicator';
-import { APRON_RESTRICTIONS } from '../../data/cbaRules';
 import { FormattedCurrencyInput } from '../common/FormattedCurrencyInput';
 
 interface SalaryCapSimulatorPageProps {
@@ -28,6 +26,9 @@ interface SalaryCapSimulatorPageProps {
   onSelectTeam: (teamId: string) => void;
   rules: CapRules;
   currentSeason: SeasonYear;
+  taxBrackets: TaxBracket[];
+  freeAgents: FreeAgentCandidate[];
+  apronRestrictions: ApronRestrictions;
 }
 
 const LOCAL_STORAGE_KEY = 'nba_cap_simulator_scenarios_v1';
@@ -37,7 +38,10 @@ export const SalaryCapSimulatorPage: React.FC<SalaryCapSimulatorPageProps> = ({
   selectedTeamId,
   onSelectTeam,
   rules,
-  currentSeason
+  currentSeason,
+  taxBrackets,
+  freeAgents,
+  apronRestrictions
 }) => {
   // Base franchise
   const baseTeam = useMemo(() => {
@@ -82,13 +86,13 @@ export const SalaryCapSimulatorPage: React.FC<SalaryCapSimulatorPageProps> = ({
 
   // Original summary
   const originalSummary = useMemo(() => {
-    return calculateTeamSummary(baseTeam.id, baseTeam.roster, rules, baseTeam.isRepeaterTaxpayer);
-  }, [baseTeam, rules]);
+    return calculateTeamSummary(baseTeam.id, baseTeam.roster, rules, baseTeam.isRepeaterTaxpayer, taxBrackets);
+  }, [baseTeam, rules, taxBrackets]);
 
   // Simulated summary
   const simSummary = useMemo(() => {
-    return calculateTeamSummary(baseTeam.id, simRoster, rules, baseTeam.isRepeaterTaxpayer);
-  }, [baseTeam, simRoster, rules]);
+    return calculateTeamSummary(baseTeam.id, simRoster, rules, baseTeam.isRepeaterTaxpayer, taxBrackets);
+  }, [baseTeam, simRoster, rules, taxBrackets]);
 
   // Financial Deltas
   const payrollDelta = simSummary.activePayroll - originalSummary.activePayroll;
@@ -383,7 +387,7 @@ export const SalaryCapSimulatorPage: React.FC<SalaryCapSimulatorPageProps> = ({
                 This hypothetical payroll exceeds the Second Apron ({formatCurrency(rules.secondApron)}). The franchise would incur severe operating bans:
               </p>
               <ul className="grid grid-cols-1 md:grid-cols-2 gap-1 text-[11px] text-neutral-300">
-                {APRON_RESTRICTIONS.secondApron.slice(0, 4).map((r, i) => (
+                {apronRestrictions.secondApron.slice(0, 4).map((r, i) => (
                   <li key={i} className="flex items-center gap-1.5">
                     <span className="text-rose-400 font-bold shrink-0">·</span>
                     <span className="truncate">{r}</span>
@@ -761,7 +765,7 @@ export const SalaryCapSimulatorPage: React.FC<SalaryCapSimulatorPageProps> = ({
             </div>
 
             <div className="p-4 overflow-y-auto space-y-2">
-              {FREE_AGENTS_POOL.map((fa) => (
+              {freeAgents.map((fa) => (
                 <div key={fa.id} className="p-3 rounded-lg bg-[#161B22] border border-neutral-800 flex items-center justify-between gap-4 hover:border-neutral-700 transition-colors">
                   <div>
                     <div className="flex items-center gap-2">

@@ -12,13 +12,15 @@ import {
   Flame,
   PieChart
 } from 'lucide-react';
-import { CapRules, FinancialStatus, SeasonYear, Team } from '../../types/nba';
-import { calculateTeamSummary, formatCurrency, formatPercent } from '../../utils/capCalculations';
+import { CapRules, DashboardInsights, FinancialStatus, SeasonYear, TaxBracket, Team } from '../../types/nba';
+import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 import { KpiCard } from '../common/KpiCard';
 
 interface LeagueOverviewPageProps {
   teams: Team[];
   rules: CapRules;
+  taxBrackets: TaxBracket[];
+  insights: DashboardInsights;
   currentSeason: SeasonYear;
   onSeasonChange: (season: SeasonYear) => void;
   onSelectTeam: (teamId: string) => void;
@@ -27,10 +29,13 @@ interface LeagueOverviewPageProps {
 
 type SortField = 'payroll' | 'capSpace' | 'taxRoom' | 'firstApronRoom' | 'secondApronRoom' | 'surplusRatio' | 'name';
 type SortOrder = 'asc' | 'desc';
+type InsightTab = 'expiring' | 'positions' | 'tax' | 'value';
 
 export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
   teams,
   rules,
+  taxBrackets,
+  insights,
   currentSeason,
   onSeasonChange,
   onSelectTeam,
@@ -41,17 +46,18 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
   const [statusFilter, setStatusFilter] = useState<'All' | FinancialStatus>('All');
   const [sortField, setSortField] = useState<SortField>('payroll');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [insightTab, setInsightTab] = useState<InsightTab>('expiring');
 
   // Compute financial summaries for all teams
   const teamSummaries = useMemo(() => {
     return teams.map((team) => {
-      const summary = calculateTeamSummary(team.id, team.roster, rules, team.isRepeaterTaxpayer);
+      const summary = calculateTeamSummary(team.id, team.roster, rules, team.isRepeaterTaxpayer, taxBrackets);
       return {
         team,
         summary
       };
     });
-  }, [teams, rules]);
+  }, [teams, rules, taxBrackets]);
 
   // Aggregate League Stats
   const leagueStats = useMemo(() => {
@@ -550,6 +556,248 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
           </table>
         </div>
       </div>
+
+      {/* SQL Analysis Insights Section (sourced directly from /sql/03_analysis_queries.sql) */}
+      <section className="bg-[#161B22] border border-neutral-800 rounded-lg p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold font-['Outfit'] text-white tracking-tight">
+              SQL Cap Analysis Insights
+            </h2>
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Generated from SQLite queries in <span className="font-mono text-neutral-300">/sql/03_analysis_queries.sql</span> · Exported via Bun at build time
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 bg-[#0E121A] border border-neutral-700 p-0.5 rounded-lg text-xs">
+            {(
+              [
+                { id: 'expiring', label: 'Expiring Relief' },
+                { id: 'positions', label: 'Positional Spend' },
+                { id: 'tax', label: 'Tax Exposure' },
+                { id: 'value', label: 'Steals & Anchors' }
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setInsightTab(tab.id)}
+                className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                  insightTab === tab.id
+                    ? 'bg-orange-500 text-white font-semibold'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {insightTab === 'expiring' && (
+          <div className="overflow-x-auto border border-neutral-800 rounded-lg">
+            <table className="w-full text-left text-xs font-mono">
+              <thead className="bg-[#0E121A] text-neutral-400 border-b border-neutral-800">
+                <tr>
+                  <th className="py-2.5 px-4 font-normal font-sans">Franchise</th>
+                  <th className="py-2.5 px-3 font-normal text-center">Expiring Deals</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Expiring Salary</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Active Payroll</th>
+                  <th className="py-2.5 px-4 font-normal text-right">Share of Payroll</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-800/60">
+                {insights.expiringContractCohorts.slice(0, 8).map((row) => (
+                  <tr
+                    key={row.teamId}
+                    onClick={() => {
+                      onSelectTeam(row.teamId);
+                      onNavigateToRoster();
+                    }}
+                    className="hover:bg-neutral-800/40 transition-colors cursor-pointer"
+                  >
+                    <td className="py-2.5 px-4 font-sans text-white font-medium">
+                      {row.teamName}{' '}
+                      <span className="font-mono text-[11px] text-neutral-500">({row.abbreviation})</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-center text-neutral-300 tabular-nums">
+                      {row.expiringCount} / {row.rosterCount}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-emerald-400 font-semibold tabular-nums">
+                      {formatCurrency(row.expiringSalary)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-neutral-300 tabular-nums">
+                      {formatCurrency(row.activePayroll)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right tabular-nums">
+                      <div className="inline-flex items-center gap-2 justify-end">
+                        <div className="w-20 h-1.5 bg-neutral-900 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-orange-500 rounded-full"
+                            style={{ width: `${Math.min(100, row.expiringPctOfPayroll * 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-neutral-200 w-11 text-right">
+                          {formatPercent(row.expiringPctOfPayroll)}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {insightTab === 'positions' && (
+          <div className="overflow-x-auto border border-neutral-800 rounded-lg">
+            <table className="w-full text-left text-xs font-mono">
+              <thead className="bg-[#0E121A] text-neutral-400 border-b border-neutral-800">
+                <tr>
+                  <th className="py-2.5 px-4 font-normal font-sans">Position</th>
+                  <th className="py-2.5 px-3 font-normal text-center">Players</th>
+                  <th className="py-2.5 px-3 font-normal text-center">Avg Age</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Total Spend</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Avg Salary</th>
+                  <th className="py-2.5 px-3 font-normal text-right">League Share</th>
+                  <th className="py-2.5 px-4 font-normal text-right">Net Surplus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-800/60">
+                {insights.positionalSpendDistribution.map((row) => (
+                  <tr key={row.position} className="hover:bg-neutral-800/40 transition-colors">
+                    <td className="py-2.5 px-4 font-sans text-white font-semibold">{row.position}</td>
+                    <td className="py-2.5 px-3 text-center text-neutral-300 tabular-nums">{row.playerCount}</td>
+                    <td className="py-2.5 px-3 text-center text-neutral-400 tabular-nums">{row.avgAge.toFixed(1)}</td>
+                    <td className="py-2.5 px-3 text-right text-white font-semibold tabular-nums">
+                      {formatCurrency(row.totalSpend)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-neutral-300 tabular-nums">
+                      {formatCurrency(row.avgSalary)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-neutral-300 tabular-nums">
+                      {formatPercent(row.pctOfLeaguePayroll)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-semibold tabular-nums">
+                      <span className={row.netSurplus >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        {formatDeltaCurrency(row.netSurplus)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {insightTab === 'tax' && (
+          <div className="overflow-x-auto border border-neutral-800 rounded-lg">
+            <table className="w-full text-left text-xs font-mono">
+              <thead className="bg-[#0E121A] text-neutral-400 border-b border-neutral-800">
+                <tr>
+                  <th className="py-2.5 px-4 font-normal font-sans">Franchise</th>
+                  <th className="py-2.5 px-3 font-normal font-sans">Tax Classification</th>
+                  <th className="py-2.5 px-3 font-normal text-center">Repeater Flag</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Active Payroll</th>
+                  <th className="py-2.5 px-4 font-normal text-right">Tax Overage (2026-27)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-800/60">
+                {insights.repeaterTaxExposure.map((row) => (
+                  <tr
+                    key={row.teamId}
+                    onClick={() => {
+                      onSelectTeam(row.teamId);
+                      onNavigateToRoster();
+                    }}
+                    className="hover:bg-neutral-800/40 transition-colors cursor-pointer"
+                  >
+                    <td className="py-2.5 px-4 font-sans text-white font-medium">
+                      {row.teamName}{' '}
+                      <span className="font-mono text-[11px] text-neutral-500">({row.abbreviation})</span>
+                    </td>
+                    <td className="py-2.5 px-3 font-sans text-neutral-300">{row.taxTier}</td>
+                    <td className="py-2.5 px-3 text-center font-sans">
+                      <span className={row.isRepeaterTaxpayer ? 'text-rose-400 font-medium' : 'text-neutral-500'}>
+                        {row.isRepeaterTaxpayer ? 'Repeater' : 'Standard'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-white font-semibold tabular-nums">
+                      {formatCurrency(row.activePayroll)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-semibold tabular-nums">
+                      <span className={row.taxOverage > 0 ? 'text-amber-400' : 'text-emerald-400'}>
+                        {row.taxOverage > 0 ? `+${formatCurrency(row.taxOverage)}` : `${formatCurrency(row.taxOverage)}`}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {insightTab === 'value' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="border border-neutral-800 rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-[#0E121A] border-b border-neutral-800 text-xs font-semibold text-emerald-400">
+                Top 10 Surplus Value Contracts
+              </div>
+              <div className="divide-y divide-neutral-800/60 text-xs font-mono">
+                {insights.topValueSteals.map((row) => (
+                  <button
+                    key={row.playerId}
+                    type="button"
+                    onClick={() => {
+                      onSelectTeam(row.teamId);
+                      onNavigateToRoster();
+                    }}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-neutral-800/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-sans font-medium text-white block truncate">{row.playerName}</span>
+                      <span className="text-[11px] text-neutral-500">
+                        {row.teamAbbreviation} · {row.position} · {formatCurrency(row.currentSalary)} vs {formatCurrency(row.estimatedMarketValue)}
+                      </span>
+                    </div>
+                    <span className="text-emerald-400 font-semibold tabular-nums shrink-0">
+                      {formatDeltaCurrency(row.surplusValue)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="border border-neutral-800 rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-[#0E121A] border-b border-neutral-800 text-xs font-semibold text-rose-400">
+                Top 10 Cap Anchors (Negative Surplus)
+              </div>
+              <div className="divide-y divide-neutral-800/60 text-xs font-mono">
+                {insights.topCapAnchors.map((row) => (
+                  <button
+                    key={row.playerId}
+                    type="button"
+                    onClick={() => {
+                      onSelectTeam(row.teamId);
+                      onNavigateToRoster();
+                    }}
+                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-neutral-800/40 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-sans font-medium text-white block truncate">{row.playerName}</span>
+                      <span className="text-[11px] text-neutral-500">
+                        {row.teamAbbreviation} · {row.position} · {formatCurrency(row.currentSalary)} vs {formatCurrency(row.estimatedMarketValue)}
+                      </span>
+                    </div>
+                    <span className="text-rose-400 font-semibold tabular-nums shrink-0">
+                      {formatDeltaCurrency(row.surplusValue)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

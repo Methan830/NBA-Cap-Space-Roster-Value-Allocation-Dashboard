@@ -10,7 +10,7 @@ import {
   ChevronDown,
   Info
 } from 'lucide-react';
-import { CapRules, Position, RosterTier, Team } from '../../types/nba';
+import { CapRules, Position, RosterTier, TaxBracket, Team } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 import { ApronIndicator } from '../common/ApronIndicator';
 
@@ -19,13 +19,15 @@ interface TeamRosterPageProps {
   selectedTeamId: string;
   onSelectTeam: (teamId: string) => void;
   rules: CapRules;
+  taxBrackets: TaxBracket[];
 }
 
 export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
   teams,
   selectedTeamId,
   onSelectTeam,
-  rules
+  rules,
+  taxBrackets
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [positionFilter, setPositionFilter] = useState<'All' | Position>('All');
@@ -39,8 +41,8 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
 
   // Financial summary of selected team
   const summary = useMemo(() => {
-    return calculateTeamSummary(currentTeam.id, currentTeam.roster, rules, currentTeam.isRepeaterTaxpayer);
-  }, [currentTeam, rules]);
+    return calculateTeamSummary(currentTeam.id, currentTeam.roster, rules, currentTeam.isRepeaterTaxpayer, taxBrackets);
+  }, [currentTeam, rules, taxBrackets]);
 
   // Total guaranteed money committed across all players
   const totalGuaranteed = useMemo(() => {

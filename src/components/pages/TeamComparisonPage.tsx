@@ -10,18 +10,20 @@ import {
   Award,
   Layers
 } from 'lucide-react';
-import { CapRules, Team } from '../../types/nba';
+import { CapRules, TaxBracket, Team } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 import { ApronIndicator } from '../common/ApronIndicator';
 
 interface TeamComparisonPageProps {
   teams: Team[];
   rules: CapRules;
+  taxBrackets: TaxBracket[];
 }
 
 export const TeamComparisonPage: React.FC<TeamComparisonPageProps> = ({
   teams,
-  rules
+  rules,
+  taxBrackets
 }) => {
   // Default compare top franchises: BOS, OKC, NYK, DAL
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(() => {
@@ -97,7 +99,7 @@ export const TeamComparisonPage: React.FC<TeamComparisonPageProps> = ({
         selectedTeams.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-4'
       } gap-4`}>
         {selectedTeams.map((team) => {
-          const summary = calculateTeamSummary(team.id, team.roster, rules, team.isRepeaterTaxpayer);
+          const summary = calculateTeamSummary(team.id, team.roster, rules, team.isRepeaterTaxpayer, taxBrackets);
           
           // Demographics calculations
           const avgAge = (team.roster.reduce((sum, p) => sum + p.age, 0) / (team.roster.length || 1)).toFixed(1);

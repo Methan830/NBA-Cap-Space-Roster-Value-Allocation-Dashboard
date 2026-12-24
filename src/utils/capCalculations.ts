@@ -1,21 +1,22 @@
-import { CapRules, FinancialStatus, Player, RosterTier, Team, TeamFinancialSummary } from '../types/nba';
-import { NBA_TAX_BRACKETS } from '../data/cbaRules';
+import { CapRules, FinancialStatus, Player, RosterTier, TaxBracket, TeamFinancialSummary } from '../types/nba';
 
 /**
  * Calculates progressive NBA luxury tax bill based on dollars exceeding the luxury tax threshold.
  */
 export function calculateLuxuryTaxBill(
   excessAmount: number,
-  isRepeater: boolean = false
+  isRepeater: boolean = false,
+  taxBrackets: TaxBracket[] = []
 ): number {
-  if (excessAmount <= 0) return 0;
+  if (excessAmount <= 0 || taxBrackets.length === 0) return 0;
 
   let totalTax = 0;
   let remaining = excessAmount;
 
-  for (const bracket of NBA_TAX_BRACKETS) {
+  for (const bracket of taxBrackets) {
     if (remaining <= 0) break;
-    const bracketSpan = bracket.max - bracket.min + 1;
+    const upperBound = bracket.max === null ? Infinity : bracket.max;
+    const bracketSpan = upperBound - bracket.min + 1;
     const taxableInBracket = Math.min(remaining, bracketSpan);
     const rate = isRepeater ? bracket.repeaterRate : bracket.standardRate;
 
@@ -68,6 +69,7 @@ export function calculateTeamSummary(
   roster: Player[],
   rules: CapRules,
   isRepeater: boolean = false,
+  taxBrackets: TaxBracket[] = [],
   deadCap: number = 0
 ): TeamFinancialSummary {
   const activePayroll = roster.reduce((sum, p) => sum + (p.contract?.currentSalary || 0), 0);
@@ -78,7 +80,7 @@ export function calculateTeamSummary(
   const firstApronRoom = rules.firstApron - totalCapAllocations;
   const secondApronRoom = rules.secondApron - totalCapAllocations;
 
-  const estimatedTaxBill = taxRoom < 0 ? calculateLuxuryTaxBill(Math.abs(taxRoom), isRepeater) : 0;
+  const estimatedTaxBill = taxRoom < 0 ? calculateLuxuryTaxBill(Math.abs(taxRoom), isRepeater, taxBrackets) : 0;
   const financialStatus = getFinancialStatus(totalCapAllocations, rules);
 
   let starSpend = 0;

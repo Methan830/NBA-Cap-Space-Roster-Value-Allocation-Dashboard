@@ -12,10 +12,9 @@ import { RosterValueAllocationPage } from './components/pages/RosterValueAllocat
 import { SalaryCapSimulatorPage } from './components/pages/SalaryCapSimulatorPage';
 import { TeamComparisonPage } from './components/pages/TeamComparisonPage';
 import { CbaRulesModal } from './components/common/CbaRulesModal';
-import { NBA_TEAMS_DATA } from './data/nbaTeamsData';
-import { CBA_RULES_BY_SEASON } from './data/cbaRules';
-import { SeasonYear, Team } from './types/nba';
-import { Database, ShieldCheck, Info } from 'lucide-react';
+import { useDashboardData } from './hooks/useDashboardData';
+import { SeasonYear } from './types/nba';
+import { Database, ShieldCheck, AlertCircle, RotateCcw } from 'lucide-react';
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('league');
@@ -24,9 +23,70 @@ export default function App() {
   const [cbaModalOpen, setCbaModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Teams data
-  const teams: Team[] = NBA_TEAMS_DATA;
-  const currentRules = CBA_RULES_BY_SEASON[currentSeason];
+  const { data, isLoading, error, retry } = useDashboardData();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] text-neutral-100 flex flex-col font-sans">
+        <Header
+          activePage={activePage}
+          onSelectPage={setActivePage}
+          onOpenCbaRules={() => {}}
+          currentSeason={currentSeason}
+          onSeasonChange={setCurrentSeason}
+          mobileMenuOpen={mobileMenuOpen}
+          onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
+        />
+        <div className="flex-1 flex w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+          <div className="w-full space-y-6 animate-pulse">
+            <div className="h-10 w-80 bg-neutral-800/70 rounded-lg" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-24 bg-[#161B22] border border-neutral-800 rounded-lg" />
+              ))}
+            </div>
+            <div className="h-16 bg-[#161B22] border border-neutral-800 rounded-lg" />
+            <div className="h-96 bg-[#161B22] border border-neutral-800 rounded-lg" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="min-h-screen bg-[#0B0E14] text-neutral-100 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-[#161B22] border border-neutral-800 rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2.5 text-rose-400">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <h1 className="text-base font-semibold text-white">Unable to Load SQLite Dataset</h1>
+          </div>
+          <p className="text-xs text-neutral-400 leading-relaxed">
+            {error ?? 'Exported JSON files were not found at ./data/dashboard.json.'}
+          </p>
+          <p className="text-xs text-neutral-400 bg-[#0E121A] border border-neutral-800 rounded-md px-3 py-2 font-mono">
+            Run: bun run db:export
+          </p>
+          <button
+            type="button"
+            onClick={retry}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-500 rounded-lg transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Retry Loading
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const { teams, cbaRulesBySeason, taxBrackets, apronRestrictions, freeAgents, insights, meta } = data;
+  const currentRules = cbaRulesBySeason[currentSeason];
+  const updatedLabel = new Date(meta.generatedAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
 
   return (
     <div className="min-h-screen bg-[#0B0E14] text-neutral-100 flex flex-col font-sans selection:bg-orange-500/30 selection:text-orange-200">
@@ -52,6 +112,7 @@ export default function App() {
           selectedTeamId={selectedTeamId}
           onSelectTeam={setSelectedTeamId}
           teams={teams}
+          cbaRulesBySeason={cbaRulesBySeason}
         />
 
         {/* Dynamic Main Content Viewport */}
@@ -60,6 +121,8 @@ export default function App() {
             <LeagueOverviewPage
               teams={teams}
               rules={currentRules}
+              taxBrackets={taxBrackets}
+              insights={insights}
               currentSeason={currentSeason}
               onSeasonChange={setCurrentSeason}
               onSelectTeam={setSelectedTeamId}
@@ -73,6 +136,7 @@ export default function App() {
               selectedTeamId={selectedTeamId}
               onSelectTeam={setSelectedTeamId}
               rules={currentRules}
+              taxBrackets={taxBrackets}
             />
           )}
 
@@ -82,6 +146,7 @@ export default function App() {
               selectedTeamId={selectedTeamId}
               onSelectTeam={setSelectedTeamId}
               rules={currentRules}
+              taxBrackets={taxBrackets}
             />
           )}
 
@@ -92,6 +157,9 @@ export default function App() {
               onSelectTeam={setSelectedTeamId}
               rules={currentRules}
               currentSeason={currentSeason}
+              taxBrackets={taxBrackets}
+              freeAgents={freeAgents}
+              apronRestrictions={apronRestrictions}
             />
           )}
 
@@ -99,6 +167,7 @@ export default function App() {
             <TeamComparisonPage
               teams={teams}
               rules={currentRules}
+              taxBrackets={taxBrackets}
             />
           )}
         </main>
@@ -109,6 +178,9 @@ export default function App() {
         isOpen={cbaModalOpen}
         onClose={() => setCbaModalOpen(false)}
         currentSeason={currentSeason}
+        cbaRulesBySeason={cbaRulesBySeason}
+        taxBrackets={taxBrackets}
+        apronRestrictions={apronRestrictions}
       />
 
       {/* Domain-Compliant Data Integrity Footer */}
@@ -121,23 +193,23 @@ export default function App() {
             <span className="hidden sm:inline text-neutral-600">·</span>
             <span>Season: {currentSeason} Projections</span>
             <span className="hidden sm:inline text-neutral-600">·</span>
-            <span>Updated: October 2026</span>
+            <span>Exported: {updatedLabel}</span>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px] text-neutral-400">
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-neutral-400">
             <span className="flex items-center gap-1">
               <Database className="w-3.5 h-3.5 text-orange-400" />
-              Spotrac & Basketball-Reference Public CBA Disclosures
+              SQLite (bun:sqlite) · {meta.counts.teams} Teams · {meta.counts.playersAndContracts} Contracts · {meta.queryCount} Queries
             </span>
             <span className="text-neutral-600">·</span>
             <span className="flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-              2023 NBA Collective Bargaining Agreement Rules
+              2023 NBA CBA Rules
             </span>
           </div>
         </div>
         <div className="max-w-7xl mx-auto mt-2 text-center sm:text-left text-[10px] text-neutral-400">
-          Disclaimer: Salary figures reflect verified contracts and official CBA escalation modeling. Estimated Player Market Values are derived from quantitative wins-added and production analytics indices and are not official league compensation figures.
+          Disclaimer: Salary figures reflect sample contract projections seeded in /sql/02_seed.sql and official CBA escalation modeling. Estimated Player Market Values are analytical indices and not official league compensation figures.
         </div>
       </footer>
     </div>

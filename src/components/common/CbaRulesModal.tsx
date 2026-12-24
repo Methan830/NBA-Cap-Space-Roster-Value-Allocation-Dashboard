@@ -1,25 +1,30 @@
 import React from 'react';
 import { X, ShieldAlert, DollarSign, Award, BookOpen } from 'lucide-react';
-import { CapRules, SeasonYear } from '../../types/nba';
-import { CBA_RULES_BY_SEASON, NBA_TAX_BRACKETS, APRON_RESTRICTIONS } from '../../data/cbaRules';
+import { ApronRestrictions, CapRules, SeasonYear, TaxBracket } from '../../types/nba';
 import { formatCurrency } from '../../utils/capCalculations';
 
 interface CbaRulesModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentSeason: SeasonYear;
+  cbaRulesBySeason: Record<SeasonYear, CapRules>;
+  taxBrackets: TaxBracket[];
+  apronRestrictions: ApronRestrictions;
 }
 
 export const CbaRulesModal: React.FC<CbaRulesModalProps> = ({
   isOpen,
   onClose,
-  currentSeason
+  currentSeason,
+  cbaRulesBySeason,
+  taxBrackets,
+  apronRestrictions
 }) => {
   const [selectedSeason, setSelectedSeason] = React.useState<SeasonYear>(currentSeason);
 
   if (!isOpen) return null;
 
-  const rules: CapRules = CBA_RULES_BY_SEASON[selectedSeason];
+  const rules: CapRules = cbaRulesBySeason[selectedSeason];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
@@ -142,7 +147,7 @@ export const CbaRulesModal: React.FC<CbaRulesModalProps> = ({
               Under the 2023 CBA, crossing the Second Apron triggers the most punitive operational restrictions in modern professional sports:
             </p>
             <ul className="space-y-1.5 text-xs text-neutral-300">
-              {APRON_RESTRICTIONS.secondApron.map((item, idx) => (
+              {apronRestrictions.secondApron.map((item, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <span className="text-rose-400 font-bold shrink-0">·</span>
                   <span>{item}</span>
@@ -158,7 +163,7 @@ export const CbaRulesModal: React.FC<CbaRulesModalProps> = ({
               <span>First Apron Restrictions</span>
             </div>
             <ul className="space-y-1.5 text-xs text-neutral-300">
-              {APRON_RESTRICTIONS.firstApron.map((item, idx) => (
+              {apronRestrictions.firstApron.map((item, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <span className="text-orange-400 font-bold shrink-0">·</span>
                   <span>{item}</span>
@@ -185,10 +190,10 @@ export const CbaRulesModal: React.FC<CbaRulesModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-800/60 font-mono">
-                  {NBA_TAX_BRACKETS.map((b, idx) => (
+                  {taxBrackets.map((b, idx) => (
                     <tr key={idx} className="hover:bg-neutral-800/40 transition-colors">
                       <td className="py-2 px-4 text-neutral-300">
-                        {formatCurrency(b.min)} - {b.max === Infinity ? 'Above' : formatCurrency(b.max)}
+                        {formatCurrency(b.min)} - {b.max === null ? 'Above' : formatCurrency(b.max)}
                       </td>
                       <td className="py-2 px-4 text-amber-300">
                         ${b.standardRate.toFixed(2)} per dollar

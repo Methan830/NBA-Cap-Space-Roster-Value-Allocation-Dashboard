@@ -114,3 +114,97 @@ export interface SavedScenario {
   modifiedRoster: Player[];
   summary: TeamFinancialSummary;
 }
+
+export interface TaxBracket {
+  min: number;
+  max: number | null;
+  standardRate: number;
+  repeaterRate: number;
+}
+
+export interface ApronRestrictions {
+  firstApron: string[];
+  secondApron: string[];
+}
+
+export interface ExpiringCohortRow {
+  teamId: string;
+  abbreviation: string;
+  teamName: string;
+  conference: Conference;
+  rosterCount: number;
+  expiringCount: number;
+  expiringSalary: number;
+  activePayroll: number;
+  expiringPctOfPayroll: number;
+}
+
+export interface PositionalSpendRow {
+  position: Position;
+  playerCount: number;
+  totalSpend: number;
+  avgSalary: number;
+  avgAge: number;
+  totalMarketValue: number;
+  netSurplus: number;
+  pctOfLeaguePayroll: number;
+}
+
+export interface RepeaterTaxExposureRow {
+  teamId: string;
+  abbreviation: string;
+  teamName: string;
+  conference: Conference;
+  activePayroll: number;
+  luxuryTaxLine: number;
+  taxOverage: number;
+  isRepeaterTaxpayer: boolean;
+  taxTier: string;
+}
+
+export interface ContractValueRankingRow {
+  playerId: string;
+  playerName: string;
+  teamId: string;
+  teamAbbreviation: string;
+  teamName: string;
+  position: Position;
+  age: number;
+  tier: RosterTier;
+  contractType: PlayerContract['contractType'];
+  currentSalary: number;
+  estimatedMarketValue: number;
+  surplusValue: number;
+}
+
+export interface DashboardMeta {
+  source: string;
+  generatedAt: string;
+  queryCount: number;
+  counts: {
+    cbaSeasons: number;
+    taxBrackets: number;
+    apronRestrictions: number;
+    teams: number;
+    playersAndContracts: number;
+    freeAgents: number;
+  };
+}
+
+export interface DashboardInsights {
+  expiringContractCohorts: ExpiringCohortRow[];
+  positionalSpendDistribution: PositionalSpendRow[];
+  repeaterTaxExposure: RepeaterTaxExposureRow[];
+  topValueSteals: ContractValueRankingRow[];
+  topCapAnchors: ContractValueRankingRow[];
+}
+
+export interface DashboardData {
+  meta: DashboardMeta;
+  cbaRulesBySeason: Record<SeasonYear, CapRules>;
+  taxBrackets: TaxBracket[];
+  apronRestrictions: ApronRestrictions;
+  teams: Team[];
+  freeAgents: FreeAgentCandidate[];
+  insights: DashboardInsights;
+}
