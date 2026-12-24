@@ -32,6 +32,10 @@ export interface CapRules {
   notes: string;
 }
 
+export type ContractDataSource = 'verified_api' | 'seeded_baseline' | 'estimated_cba';
+
+export type TransactionType = 'trade' | 'signing' | 'waiver' | 'contract_update';
+
 export interface PlayerContract {
   currentSalary: number; // in USD
   nextSalary?: number;
@@ -41,6 +45,8 @@ export interface PlayerContract {
   optionType: ContractOption;
   isExpiring: boolean;
   notes?: string;
+  dataSource?: ContractDataSource;
+  lastUpdatedAt?: string;
 }
 
 export interface Player {
@@ -55,6 +61,8 @@ export interface Player {
   tier: RosterTier;
   avatarUrl?: string;
   notes?: string;
+  externalId?: string;
+  lastSyncedAt?: string;
 }
 
 export interface Team {
@@ -177,6 +185,53 @@ export interface ContractValueRankingRow {
   surplusValue: number;
 }
 
+export interface SyncRunRecord {
+  id: string;
+  syncedAt: string;
+  mode: 'rosters_and_contracts' | 'rosters_only' | 'baseline_only';
+  rosterSource: string;
+  contractSource: string;
+  season: string;
+  teamsUpdated: number;
+  playersAdded: number;
+  playersWaived: number;
+  playersTraded: number;
+  contractsUpdated: number;
+  transactionsSeen: number;
+  warnings: string;
+}
+
+export interface TransactionRecord {
+  id: string;
+  occurredAt: string;
+  type: TransactionType;
+  playerName: string;
+  fromTeamId: string | null;
+  fromTeamAbbreviation: string | null;
+  fromTeamName: string | null;
+  toTeamId: string | null;
+  toTeamAbbreviation: string | null;
+  toTeamName: string | null;
+  salaryImpact: number;
+  summary: string;
+  source: string;
+}
+
+export interface TeamFinancialDelta {
+  season: SeasonYear;
+  teamId: string;
+  latestSnapshotDate: string;
+  previousSnapshotDate: string | null;
+  latestPayroll: number;
+  previousPayroll: number;
+  payrollDelta: number;
+  capSpaceDelta: number;
+  taxBillDelta: number;
+  rosterCountDelta: number;
+  previousApronStatus: FinancialStatus | null;
+  latestApronStatus: FinancialStatus;
+}
+
 export interface DashboardMeta {
   source: string;
   generatedAt: string;
@@ -188,7 +243,14 @@ export interface DashboardMeta {
     teams: number;
     playersAndContracts: number;
     freeAgents: number;
+    transactions?: number;
   };
+  provenanceCounts?: {
+    verifiedApi: number;
+    seededBaseline: number;
+    estimatedCba: number;
+  };
+  latestSync?: SyncRunRecord | null;
 }
 
 export interface DashboardInsights {
@@ -197,6 +259,7 @@ export interface DashboardInsights {
   repeaterTaxExposure: RepeaterTaxExposureRow[];
   topValueSteals: ContractValueRankingRow[];
   topCapAnchors: ContractValueRankingRow[];
+  financialDeltasBySeason?: Record<string, TeamFinancialDelta[]>;
 }
 
 export interface DashboardData {
@@ -206,5 +269,7 @@ export interface DashboardData {
   apronRestrictions: ApronRestrictions;
   teams: Team[];
   freeAgents: FreeAgentCandidate[];
+  syncRuns?: SyncRunRecord[];
+  transactions?: TransactionRecord[];
   insights: DashboardInsights;
 }

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 interface NamedQuery {
@@ -42,7 +42,7 @@ function parseNamedQueries(sqlText: string): NamedQuery[] {
   return queries;
 }
 
-function main() {
+export function exportDatabaseToJson() {
   mkdirSync(BUILD_DIR, { recursive: true });
   mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -55,10 +55,20 @@ function main() {
 
     const schemaSql = readFileSync(join(SQL_DIR, '01_schema.sql'), 'utf8');
     const seedSql = readFileSync(join(SQL_DIR, '02_seed.sql'), 'utf8');
+    const liveSyncPath = join(SQL_DIR, '04_live_sync.sql');
     const queriesSql = readFileSync(join(SQL_DIR, '03_analysis_queries.sql'), 'utf8');
 
     db.exec(schemaSql);
     db.exec(seedSql);
+    if (existsSync(liveSyncPath)) {
+      const liveSyncSql = readFileSync(liveSyncPath, 'utf8');
+      const hasExecutableSql = liveSyncSql
+        .split('\n')
+        .some((line) => line.trim() !== '' && !line.trimStart().startsWith('--'));
+      if (hasExecutableSql) {
+        db.exec(liveSyncSql);
+      }
+    }
 
     // Execute every named query from /sql/03_analysis_queries.sql.
     const namedQueries = parseNamedQueries(queriesSql);
@@ -78,7 +88,8 @@ function main() {
       apronRestrictions: queryResults.apron_restrictions?.length ?? 0,
       teams: queryResults.teams?.length ?? 0,
       playersAndContracts: queryResults.roster_contracts?.length ?? 0,
-      freeAgents: queryResults.free_agents?.length ?? 0
+      freeAgents: queryResults.free_agents?.length ?? 0,
+      transactions: queryResults.transactions?.length ?? 0
     };
 
     if (counts.teams !== 30) {
@@ -127,6 +138,8 @@ function main() {
         tier: row.tier,
         estimatedMarketValue: Number(row.estimatedMarketValue),
         notes: row.notes ?? undefined,
+        externalId: row.externalId ?? undefined,
+        lastSyncedAt: row.lastSyncedAt ?? undefined,
         contract: {
           currentSalary: Number(row.currentSalary),
           nextSalary: row.nextSalary === null || row.nextSalary === undefined ? undefined : Number(row.nextSalary),
@@ -135,7 +148,9 @@ function main() {
           contractType: row.contractType,
           optionType: row.optionType,
           isExpiring: Boolean(row.isExpiring),
-          notes: row.contractNotes ?? undefined
+          notes: row.contractNotes ?? undefined,
+          dataSource: row.dataSource ?? 'seeded_baseline',
+          lastUpdatedAt: row.lastUpdatedAt ?? undefined
         }
       });
       rostersByTeam.set(teamId, list);
@@ -166,20 +181,63 @@ function main() {
       teamSummariesBySeason[season] = list;
     }
 
+    // Shape team financial deltas grouped by season
+    const financialDeltasBySeason: Record<string, Record<string, unknown>[]> = {};
+    for (const row of queryResults.team_financial_deltas ?? []) {
+      const season = String(row.season);
+      const list = financialDeltasBySeason[season] ?? [];
+      list.push(row);
+      financialDeltasBySeason[season] = list;
+    }
+
+    const syncRuns = (queryResults.sync_runs ?? []).map((r) => ({
+      ...r,
+      teamsUpdated: Number(r.teamsUpdated ?? 0),
+      playersAdded: Number(r.playersAdded ?? 0),
+      playersWaived: Number(r.playersWaived ?? 0),
+      playersTraded: Number(r.playersTraded ?? 0),
+      contractsUpdated: Number(r.contractsUpdated ?? 0),
+      transactionsSeen: Number(r.transactionsSeen ?? 0),
+      warnings: String(r.warnings ?? '')
+    }));
+
+    const latestSync = syncRuns[0] ?? null;
+
+    // Provenance counts across contracts
+    const provenanceCounts = {
+      verifiedApi: 0,
+      seededBaseline: 0,
+      estimatedCba: 0
+    };
+    for (const row of queryResults.roster_contracts) {
+      const src = String(row.dataSource ?? 'seeded_baseline');
+      if (src === 'verified_api') provenanceCounts.verifiedApi++;
+      else if (src === 'estimated_cba') provenanceCounts.estimatedCba++;
+      else provenanceCounts.seededBaseline++;
+    }
+
     const generatedAt = new Date().toISOString();
 
     const dashboardPayload = {
       meta: {
-        source: 'SQLite (bun:sqlite) via /sql/01_schema.sql, /sql/02_seed.sql & /sql/03_analysis_queries.sql',
+        source:
+          'SQLite (bun:sqlite) via /sql/01_schema.sql, /sql/02_seed.sql, /sql/04_live_sync.sql & /sql/03_analysis_queries.sql',
         generatedAt,
         counts,
-        queryCount: namedQueries.length
+        queryCount: namedQueries.length,
+        provenanceCounts,
+        latestSync
       },
       cbaRulesBySeason,
       taxBrackets,
       apronRestrictions,
       teams,
       freeAgents: queryResults.free_agents,
+      syncRuns,
+      transactions: (queryResults.transactions ?? []).map((tr) => ({
+        ...tr,
+        salaryImpact: Number(tr.salaryImpact ?? 0)
+      })),
       insights: {
         leagueTierAverages: queryResults.league_tier_averages,
         expiringContractCohorts: queryResults.expiring_contract_cohorts,
@@ -190,7 +248,8 @@ function main() {
         })),
         topValueSteals: queryResults.top_value_steals,
         topCapAnchors: queryResults.top_cap_anchors,
-        teamSummariesBySeason
+        teamSummariesBySeason,
+        financialDeltasBySeason
       }
     };
 
@@ -212,11 +271,13 @@ function main() {
     );
 
     console.log(
-      `SQLite build complete -> ${counts.teams} teams, ${counts.playersAndContracts} players/contracts, ${counts.freeAgents} free agents, ${namedQueries.length} SQL queries exported to public/data/`
+      `SQLite build complete -> ${counts.teams} teams, ${counts.playersAndContracts} players/contracts, ${counts.freeAgents} free agents, ${counts.transactions} transactions, ${namedQueries.length} SQL queries exported to public/data/`
     );
   } finally {
     db.close();
   }
 }
 
-main();
+if (import.meta.main) {
+  exportDatabaseToJson();
+}

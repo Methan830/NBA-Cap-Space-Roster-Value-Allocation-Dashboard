@@ -1,0 +1,90 @@
+name: Sync NBA Rosters & Redeploy
+
+on:
+  schedule:
+    # Daily refresh at 08:00 UTC (3:00 AM ET / 12:00 AM PT)
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Validate API sync without committing or redeploying'
+        required: false
+        type: boolean
+        default: false
+      season:
+        description: 'Target NBA season (e.g. 2026-27)'
+        required: false
+        type: string
+        default: '2026-27'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Sync live NBA rosters, transactions & contracts into SQLite overlay
+        env:
+          BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
+          SYNC_SEASON: ${{ inputs.season || '2026-27' }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            bun run db:sync --dry-run --season="$SYNC_SEASON"
+          else
+            bun run db:sync --season="$SYNC_SEASON"
+          fi
+
+      - name: Commit updated SQL snapshot (when changed)
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          if git diff --quiet sql/04_live_sync.sql; then
+            echo "No roster/salary snapshot changes detected."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add sql/04_live_sync.sql
+            git commit -m "chore(data): daily NBA roster & cap sync [skip ci]"
+            git push
+          fi
+
+      - name: Type-check
+        if: ${{ inputs.dry_run != true }}
+        run: bun run lint
+
+      - name: Build static dashboard with exported SQLite JSON
+        if: ${{ inputs.dry_run != true }}
+        run: bun run build
+
+      - name: Configure Pages
+        if: ${{ inputs.dry_run != true }}
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: ${{ inputs.dry_run != true }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Deploy to GitHub Pages
+        if: ${{ inputs.dry_run != true }}
+        id: deployment
+        uses: actions/deploy-pages@v4

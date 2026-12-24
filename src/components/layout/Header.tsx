@@ -2,7 +2,7 @@ import React from 'react';
 import { BookOpen, Menu, X } from 'lucide-react';
 import { SeasonYear } from '../../types/nba';
 
-export type NavPage = 'league' | 'roster' | 'allocation' | 'simulator' | 'comparison';
+export type NavPage = 'league' | 'roster' | 'allocation' | 'simulator' | 'comparison' | 'transactions';
 
 interface HeaderProps {
   activePage: NavPage;
@@ -96,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Nav Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-neutral-800 bg-[#0E121A] px-4 py-3 space-y-1">
-          {navItems.map((item) => (
+          {[...navItems, { id: 'transactions' as NavPage, label: 'Transactions & Sync' }].map((item) => (
             <button
               key={item.id}
               onClick={() => {

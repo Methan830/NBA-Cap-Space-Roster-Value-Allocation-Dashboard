@@ -11,10 +11,21 @@ import { TeamRosterPage } from './components/pages/TeamRosterPage';
 import { RosterValueAllocationPage } from './components/pages/RosterValueAllocationPage';
 import { SalaryCapSimulatorPage } from './components/pages/SalaryCapSimulatorPage';
 import { TeamComparisonPage } from './components/pages/TeamComparisonPage';
+import { TransactionsPage } from './components/pages/TransactionsPage';
 import { CbaRulesModal } from './components/common/CbaRulesModal';
 import { useDashboardData } from './hooks/useDashboardData';
 import { SeasonYear } from './types/nba';
 import { Database, ShieldCheck, AlertCircle, RotateCcw } from 'lucide-react';
+
+function getGithubActionsWorkflowUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.hostname;
+  if (!host.endsWith('.github.io')) return null;
+  const owner = host.replace(/\.github\.io$/, '');
+  const repoSegment = window.location.pathname.split('/').filter(Boolean)[0];
+  if (!owner || !repoSegment) return null;
+  return `https://github.com/${owner}/${repoSegment}/actions/workflows/sync-nba-data.yml`;
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('league');
@@ -23,7 +34,8 @@ export default function App() {
   const [cbaModalOpen, setCbaModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { data, isLoading, error, retry } = useDashboardData();
+  const { data, isLoading, isRefreshing, error, refreshFeedback, retry, refresh } = useDashboardData();
+  const githubWorkflowUrl = getGithubActionsWorkflowUrl();
 
   if (isLoading) {
     return (
@@ -81,8 +93,12 @@ export default function App() {
   }
 
   const { teams, cbaRulesBySeason, taxBrackets, apronRestrictions, freeAgents, insights, meta } = data;
+  const syncRuns = data.syncRuns ?? [];
+  const transactions = data.transactions ?? [];
+  const seasonFinancialDeltas = insights.financialDeltasBySeason?.[currentSeason] ?? [];
+  const selectedTeamDelta = seasonFinancialDeltas.find((d) => d.teamId === selectedTeamId) ?? null;
   const currentRules = cbaRulesBySeason[currentSeason];
-  const updatedLabel = new Date(meta.generatedAt).toLocaleDateString('en-US', {
+  const updatedLabel = new Date(meta.latestSync?.syncedAt ?? meta.generatedAt).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric'
@@ -123,10 +139,18 @@ export default function App() {
               rules={currentRules}
               taxBrackets={taxBrackets}
               insights={insights}
+              meta={meta}
+              financialDeltas={seasonFinancialDeltas}
+              transactionCount={transactions.length}
               currentSeason={currentSeason}
               onSeasonChange={setCurrentSeason}
               onSelectTeam={setSelectedTeamId}
               onNavigateToRoster={() => setActivePage('roster')}
+              onNavigateToTransactions={() => setActivePage('transactions')}
+              isRefreshing={isRefreshing}
+              refreshFeedback={refreshFeedback}
+              onRefresh={refresh}
+              githubWorkflowUrl={githubWorkflowUrl}
             />
           )}
 
@@ -137,6 +161,7 @@ export default function App() {
               onSelectTeam={setSelectedTeamId}
               rules={currentRules}
               taxBrackets={taxBrackets}
+              financialDelta={selectedTeamDelta}
             />
           )}
 
@@ -168,6 +193,23 @@ export default function App() {
               teams={teams}
               rules={currentRules}
               taxBrackets={taxBrackets}
+            />
+          )}
+
+          {activePage === 'transactions' && (
+            <TransactionsPage
+              teams={teams}
+              transactions={transactions}
+              syncRuns={syncRuns}
+              financialDeltas={seasonFinancialDeltas}
+              meta={meta}
+              currentSeason={currentSeason}
+              isRefreshing={isRefreshing}
+              refreshFeedback={refreshFeedback}
+              onRefresh={refresh}
+              onSelectTeam={setSelectedTeamId}
+              onNavigateToRoster={() => setActivePage('roster')}
+              githubWorkflowUrl={githubWorkflowUrl}
             />
           )}
         </main>
@@ -209,7 +251,7 @@ export default function App() {
           </div>
         </div>
         <div className="max-w-7xl mx-auto mt-2 text-center sm:text-left text-[10px] text-neutral-400">
-          Disclaimer: Salary figures reflect sample contract projections seeded in /sql/02_seed.sql and official CBA escalation modeling. Estimated Player Market Values are analytical indices and not official league compensation figures.
+          Disclaimer: Active rosters & transactions refresh automatically via ESPN public API when synced. Contract figures combine verified API data (when BALLDONTLIE_API_KEY is configured), seeded baseline contracts in /sql/02_seed.sql, and CBA-derived estimates for newly added players.
         </div>
       </footer>
     </div>

@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS players (
   estimated_market_value  INTEGER NOT NULL CHECK (estimated_market_value >= 0),
   notes                   TEXT,
   sort_order              INTEGER NOT NULL DEFAULT 0,
+  external_id             TEXT,
+  last_synced_at          TEXT,
   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
 );
 
@@ -104,6 +106,10 @@ CREATE TABLE IF NOT EXISTS contracts (
   ),
   is_expiring         INTEGER NOT NULL DEFAULT 0 CHECK (is_expiring IN (0, 1)),
   notes               TEXT,
+  data_source         TEXT NOT NULL DEFAULT 'seeded_baseline' CHECK (
+    data_source IN ('verified_api', 'seeded_baseline', 'estimated_cba')
+  ),
+  last_updated_at     TEXT,
   FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
 );
 
@@ -126,14 +132,72 @@ CREATE TABLE IF NOT EXISTS free_agents (
 );
 
 -- -----------------------------------------------------------------------------
+-- 8. Sync Run Audit History
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id                TEXT PRIMARY KEY,
+  synced_at         TEXT NOT NULL,
+  mode              TEXT NOT NULL CHECK (mode IN ('rosters_and_contracts', 'rosters_only', 'baseline_only')),
+  roster_source     TEXT NOT NULL,
+  contract_source   TEXT NOT NULL,
+  season            TEXT NOT NULL,
+  teams_updated     INTEGER NOT NULL DEFAULT 0,
+  players_added     INTEGER NOT NULL DEFAULT 0,
+  players_waived    INTEGER NOT NULL DEFAULT 0,
+  players_traded    INTEGER NOT NULL DEFAULT 0,
+  contracts_updated INTEGER NOT NULL DEFAULT 0,
+  transactions_seen INTEGER NOT NULL DEFAULT 0,
+  warnings          TEXT NOT NULL DEFAULT ''
+);
+
+-- -----------------------------------------------------------------------------
+-- 9. League Transactions Log (ESPN feed + automated roster diffs)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS transactions (
+  id            TEXT PRIMARY KEY,
+  occurred_at   TEXT NOT NULL,
+  type          TEXT NOT NULL CHECK (type IN ('trade', 'signing', 'waiver', 'contract_update')),
+  player_name   TEXT NOT NULL,
+  from_team_id  TEXT,
+  to_team_id    TEXT,
+  salary_impact INTEGER NOT NULL DEFAULT 0,
+  summary       TEXT NOT NULL,
+  source        TEXT NOT NULL DEFAULT 'espn_public_api',
+  FOREIGN KEY (from_team_id) REFERENCES teams(id) ON DELETE SET NULL,
+  FOREIGN KEY (to_team_id) REFERENCES teams(id) ON DELETE SET NULL
+);
+
+-- -----------------------------------------------------------------------------
+-- 10. Team Financial Snapshots (for day-over-day cap & payroll deltas)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS team_financial_snapshots (
+  sync_id          TEXT NOT NULL,
+  snapshot_date    TEXT NOT NULL,
+  season           TEXT NOT NULL,
+  team_id          TEXT NOT NULL,
+  roster_count     INTEGER NOT NULL,
+  active_payroll   INTEGER NOT NULL,
+  cap_space        INTEGER NOT NULL,
+  luxury_tax_bill  INTEGER NOT NULL,
+  apron_status     TEXT NOT NULL,
+  PRIMARY KEY (sync_id, season, team_id),
+  FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+);
+
+-- -----------------------------------------------------------------------------
 -- Indexes for Analytical Queries
 -- -----------------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS idx_players_team_id ON players(team_id);
 CREATE INDEX IF NOT EXISTS idx_players_position ON players(position);
 CREATE INDEX IF NOT EXISTS idx_players_tier ON players(tier);
+CREATE INDEX IF NOT EXISTS idx_players_external_id ON players(external_id);
 CREATE INDEX IF NOT EXISTS idx_contracts_expiring ON contracts(is_expiring);
 CREATE INDEX IF NOT EXISTS idx_contracts_salary ON contracts(current_salary DESC);
+CREATE INDEX IF NOT EXISTS idx_contracts_source ON contracts(data_source);
 CREATE INDEX IF NOT EXISTS idx_teams_conference ON teams(conference);
+CREATE INDEX IF NOT EXISTS idx_transactions_occurred ON transactions(occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type);
+CREATE INDEX IF NOT EXISTS idx_snapshots_team_date ON team_financial_snapshots(team_id, snapshot_date DESC);
 
 -- -----------------------------------------------------------------------------
 -- Reusable Analytical Views
@@ -155,6 +219,8 @@ SELECT
   p.estimated_market_value,
   p.notes AS player_notes,
   p.sort_order,
+  p.external_id,
+  p.last_synced_at,
   c.current_salary,
   c.next_salary,
   c.years_remaining,
@@ -163,6 +229,8 @@ SELECT
   c.option_type,
   c.is_expiring,
   c.notes AS contract_notes,
+  c.data_source,
+  c.last_updated_at,
   (p.estimated_market_value - c.current_salary) AS surplus_value
 FROM players p
 JOIN teams t ON t.id = p.team_id

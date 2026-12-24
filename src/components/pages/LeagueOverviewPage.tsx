@@ -10,21 +10,40 @@ import {
   TrendingUp,
   AlertTriangle,
   Flame,
-  PieChart
+  PieChart,
+  RefreshCw
 } from 'lucide-react';
-import { CapRules, DashboardInsights, FinancialStatus, SeasonYear, TaxBracket, Team } from '../../types/nba';
+import {
+  CapRules,
+  DashboardInsights,
+  DashboardMeta,
+  FinancialStatus,
+  SeasonYear,
+  TaxBracket,
+  Team,
+  TeamFinancialDelta
+} from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 import { KpiCard } from '../common/KpiCard';
+import { RefreshFeedback } from '../../hooks/useDashboardData';
 
 interface LeagueOverviewPageProps {
   teams: Team[];
   rules: CapRules;
   taxBrackets: TaxBracket[];
   insights: DashboardInsights;
+  meta: DashboardMeta;
+  financialDeltas: TeamFinancialDelta[];
+  transactionCount: number;
   currentSeason: SeasonYear;
   onSeasonChange: (season: SeasonYear) => void;
   onSelectTeam: (teamId: string) => void;
   onNavigateToRoster: () => void;
+  onNavigateToTransactions: () => void;
+  isRefreshing: boolean;
+  refreshFeedback: RefreshFeedback;
+  onRefresh: () => void;
+  githubWorkflowUrl: string | null;
 }
 
 type SortField = 'payroll' | 'capSpace' | 'taxRoom' | 'firstApronRoom' | 'secondApronRoom' | 'surplusRatio' | 'name';
@@ -36,10 +55,18 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
   rules,
   taxBrackets,
   insights,
+  meta,
+  financialDeltas,
+  transactionCount,
   currentSeason,
   onSeasonChange,
   onSelectTeam,
-  onNavigateToRoster
+  onNavigateToRoster,
+  onNavigateToTransactions,
+  isRefreshing,
+  refreshFeedback,
+  onRefresh,
+  githubWorkflowUrl
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [conferenceFilter, setConferenceFilter] = useState<'All' | 'Eastern' | 'Western'>('All');
@@ -47,6 +74,21 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
   const [sortField, setSortField] = useState<SortField>('payroll');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [insightTab, setInsightTab] = useState<InsightTab>('expiring');
+
+  const deltaByTeamId = useMemo(() => {
+    const map = new Map<string, TeamFinancialDelta>();
+    for (const d of financialDeltas) {
+      map.set(d.teamId, d);
+    }
+    return map;
+  }, [financialDeltas]);
+
+  const latestSync = meta.latestSync ?? null;
+  const syncDateLabel = new Date(latestSync?.syncedAt ?? meta.generatedAt).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
 
   // Compute financial summaries for all teams
   const teamSummaries = useMemo(() => {
@@ -207,6 +249,70 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
             <option value="2024-25">2024–25 Baseline</option>
             <option value="2027-28">2027–28 Projection</option>
           </select>
+        </div>
+      </div>
+
+      {/* Quiet Sync Freshness Metadata Strip (zero pills, unboxed typographic separators) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs text-neutral-400">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            {latestSync ? `Synced ${syncDateLabel}` : `Baseline exported ${syncDateLabel}`}
+          </span>
+          <span aria-hidden="true" className="text-neutral-600">·</span>
+          <span>
+            {latestSync
+              ? latestSync.mode === 'rosters_and_contracts'
+                ? 'Live rosters & contracts'
+                : 'Live ESPN rosters'
+              : 'SQLite seed snapshot'}
+          </span>
+          <span aria-hidden="true" className="text-neutral-600">·</span>
+          <button
+            type="button"
+            onClick={onNavigateToTransactions}
+            className="text-orange-400 hover:text-orange-300 transition-colors whitespace-nowrap"
+          >
+            {transactionCount} moves logged
+          </button>
+          {refreshFeedback && (
+            <>
+              <span aria-hidden="true" className="text-neutral-600">·</span>
+              <span
+                className={
+                  refreshFeedback.tone === 'error'
+                    ? 'text-rose-400'
+                    : refreshFeedback.tone === 'success'
+                    ? 'text-emerald-400'
+                    : 'text-neutral-300'
+                }
+              >
+                {refreshFeedback.message}
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {githubWorkflowUrl && (
+            <a
+              href={githubWorkflowUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-neutral-400 hover:text-white transition-colors whitespace-nowrap"
+            >
+              <span>Run sync on GitHub</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#161B22] hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-600 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-orange-400 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span>{isRefreshing ? 'Refreshing...' : 'Refresh Data'}</span>
+          </button>
         </div>
       </div>
 
@@ -461,7 +567,20 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
 
                       {/* Active Payroll */}
                       <td className="py-3 px-3 text-right font-semibold text-white tabular-nums">
-                        {formatCurrency(summary.activePayroll)}
+                        <span className="block">{formatCurrency(summary.activePayroll)}</span>
+                        {(() => {
+                          const d = deltaByTeamId.get(team.id);
+                          if (!d || d.payrollDelta === 0) return null;
+                          return (
+                            <span
+                              className={`block text-[10px] font-normal ${
+                                d.payrollDelta > 0 ? 'text-amber-400' : 'text-emerald-400'
+                              }`}
+                            >
+                              {formatDeltaCurrency(d.payrollDelta)}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* Cap Space */}

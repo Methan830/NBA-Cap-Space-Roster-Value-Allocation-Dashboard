@@ -78,6 +78,10 @@ SELECT
   vpc.option_type AS optionType,
   vpc.is_expiring AS isExpiring,
   vpc.contract_notes AS contractNotes,
+  vpc.external_id AS externalId,
+  vpc.last_synced_at AS lastSyncedAt,
+  vpc.data_source AS dataSource,
+  vpc.last_updated_at AS lastUpdatedAt,
   vpc.surplus_value AS surplusValue,
   ROUND(
     CASE
@@ -280,3 +284,85 @@ SELECT
 FROM v_player_contracts
 ORDER BY surplus_value ASC, current_salary DESC
 LIMIT 10;
+
+-- =============================================================================
+-- Live Sync Audit, Transactions & Financial Delta Queries
+-- =============================================================================
+
+-- @query: sync_runs
+-- Returns recent sync runs ordered newest first for provenance tracking.
+SELECT
+  id,
+  synced_at AS syncedAt,
+  mode,
+  roster_source AS rosterSource,
+  contract_source AS contractSource,
+  season,
+  teams_updated AS teamsUpdated,
+  players_added AS playersAdded,
+  players_waived AS playersWaived,
+  players_traded AS playersTraded,
+  contracts_updated AS contractsUpdated,
+  transactions_seen AS transactionsSeen,
+  warnings
+FROM sync_runs
+ORDER BY synced_at DESC
+LIMIT 15;
+
+-- @query: transactions
+-- Returns recent league transactions (trades, signings, waivers, contract updates) joined with team info.
+SELECT
+  tr.id,
+  tr.occurred_at AS occurredAt,
+  tr.type,
+  tr.player_name AS playerName,
+  tr.from_team_id AS fromTeamId,
+  ft.abbreviation AS fromTeamAbbreviation,
+  ft.city || ' ' || ft.name AS fromTeamName,
+  tr.to_team_id AS toTeamId,
+  tt.abbreviation AS toTeamAbbreviation,
+  tt.city || ' ' || tt.name AS toTeamName,
+  tr.salary_impact AS salaryImpact,
+  tr.summary,
+  tr.source
+FROM transactions tr
+LEFT JOIN teams ft ON ft.id = tr.from_team_id
+LEFT JOIN teams tt ON tt.id = tr.to_team_id
+ORDER BY tr.occurred_at DESC, tr.id ASC
+LIMIT 150;
+
+-- @query: team_financial_deltas
+-- Compares each franchise's latest synced snapshot against its previous snapshot to surface payroll & tax deltas.
+WITH ranked_snapshots AS (
+  SELECT
+    season,
+    team_id,
+    snapshot_date,
+    roster_count,
+    active_payroll,
+    cap_space,
+    luxury_tax_bill,
+    apron_status,
+    ROW_NUMBER() OVER (PARTITION BY season, team_id ORDER BY snapshot_date DESC, sync_id DESC) AS rn
+  FROM team_financial_snapshots
+)
+SELECT
+  curr.season,
+  curr.team_id AS teamId,
+  curr.snapshot_date AS latestSnapshotDate,
+  prev.snapshot_date AS previousSnapshotDate,
+  curr.active_payroll AS latestPayroll,
+  COALESCE(prev.active_payroll, curr.active_payroll) AS previousPayroll,
+  (curr.active_payroll - COALESCE(prev.active_payroll, curr.active_payroll)) AS payrollDelta,
+  (curr.cap_space - COALESCE(prev.cap_space, curr.cap_space)) AS capSpaceDelta,
+  (curr.luxury_tax_bill - COALESCE(prev.luxury_tax_bill, curr.luxury_tax_bill)) AS taxBillDelta,
+  (curr.roster_count - COALESCE(prev.roster_count, curr.roster_count)) AS rosterCountDelta,
+  prev.apron_status AS previousApronStatus,
+  curr.apron_status AS latestApronStatus
+FROM ranked_snapshots curr
+LEFT JOIN ranked_snapshots prev
+  ON prev.season = curr.season
+  AND prev.team_id = curr.team_id
+  AND prev.rn = 2
+WHERE curr.rn = 1
+ORDER BY curr.season ASC, ABS(curr.active_payroll - COALESCE(prev.active_payroll, curr.active_payroll)) DESC;

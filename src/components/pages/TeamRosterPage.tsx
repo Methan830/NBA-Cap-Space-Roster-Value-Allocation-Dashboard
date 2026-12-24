@@ -10,7 +10,7 @@ import {
   ChevronDown,
   Info
 } from 'lucide-react';
-import { CapRules, Position, RosterTier, TaxBracket, Team } from '../../types/nba';
+import { CapRules, ContractDataSource, Position, RosterTier, TaxBracket, Team, TeamFinancialDelta } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
 import { ApronIndicator } from '../common/ApronIndicator';
 
@@ -20,6 +20,18 @@ interface TeamRosterPageProps {
   onSelectTeam: (teamId: string) => void;
   rules: CapRules;
   taxBrackets: TaxBracket[];
+  financialDelta?: TeamFinancialDelta | null;
+}
+
+function getSourceLabel(source?: ContractDataSource): { text: string; className: string } {
+  switch (source) {
+    case 'verified_api':
+      return { text: 'Live API', className: 'text-sky-400' };
+    case 'estimated_cba':
+      return { text: 'CBA Estimate', className: 'text-amber-400' };
+    default:
+      return { text: 'Baseline', className: 'text-neutral-500' };
+  }
 }
 
 export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
@@ -27,7 +39,8 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
   selectedTeamId,
   onSelectTeam,
   rules,
-  taxBrackets
+  taxBrackets,
+  financialDelta
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [positionFilter, setPositionFilter] = useState<'All' | Position>('All');
@@ -179,9 +192,18 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#0E121A] border border-neutral-800 p-3 rounded-lg text-xs font-mono">
             <div>
               <span className="text-neutral-400 block text-[11px]">Active Payroll</span>
-              <span className="text-base font-bold text-white tabular-nums">
+              <span className="text-base font-bold text-white tabular-nums block">
                 {formatCurrency(summary.activePayroll)}
               </span>
+              {financialDelta && financialDelta.payrollDelta !== 0 && (
+                <span
+                  className={`text-[10px] tabular-nums block ${
+                    financialDelta.payrollDelta > 0 ? 'text-amber-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {formatDeltaCurrency(financialDelta.payrollDelta)} vs prior sync
+                </span>
+              )}
             </div>
             <div>
               <span className="text-neutral-400 block text-[11px]">Cap Space Room</span>
@@ -350,9 +372,17 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
                         {player.contract?.yearsRemaining} yr{player.contract?.yearsRemaining > 1 ? 's' : ''}
                       </td>
 
-                      {/* Contract Type */}
+                      {/* Contract Type & Provenance */}
                       <td className="py-3 px-3 text-neutral-300 text-[11px]">
-                        {player.contract?.contractType}
+                        <span className="block">{player.contract?.contractType}</span>
+                        {(() => {
+                          const src = getSourceLabel(player.contract?.dataSource);
+                          return (
+                            <span className={`block text-[10px] ${src.className}`}>
+                              {src.text}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* Option / Status */}

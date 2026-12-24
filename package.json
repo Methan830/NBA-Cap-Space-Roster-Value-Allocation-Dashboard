@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "db:export": "bun run scripts/build-data.ts",
+    "db:sync": "bun run scripts/sync-nba-data.ts",
+    "db:sync:dry": "bun run scripts/sync-nba-data.ts --dry-run",
     "dev": "bun run db:export && vite --port=3000 --host=0.0.0.0",
     "build": "bun run db:export && vite build",
     "preview": "vite preview",

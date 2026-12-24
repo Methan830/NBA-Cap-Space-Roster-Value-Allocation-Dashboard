@@ -7,7 +7,8 @@ import {
   GitCompare, 
   Calendar,
   Building2,
-  ChevronRight
+  ChevronRight,
+  ArrowLeftRight
 } from 'lucide-react';
 import { NavPage } from './Header';
 import { CapRules, SeasonYear, Team } from '../../types/nba';
@@ -41,7 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'roster' as NavPage, label: 'Team Roster Ledger', icon: Users, desc: 'Contracts & Options' },
     { id: 'allocation' as NavPage, label: 'Roster Value Allocation', icon: PieChart, desc: 'Spending Tiers & ROI' },
     { id: 'simulator' as NavPage, label: 'Salary Cap Simulator', icon: Sliders, desc: 'Signings, Cuts & Aprons' },
-    { id: 'comparison' as NavPage, label: 'Team Comparison', icon: GitCompare, desc: 'Multi-Franchise Benchmark' }
+    { id: 'comparison' as NavPage, label: 'Team Comparison', icon: GitCompare, desc: 'Multi-Franchise Benchmark' },
+    { id: 'transactions' as NavPage, label: 'Transactions & Sync', icon: ArrowLeftRight, desc: 'Live Moves & Cap Shifts' }
   ];
 
   return (
