@@ -123,14 +123,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <optgroup label="Eastern Conference">
               {teams.filter(t => t.conference === 'Eastern').map(t => (
                 <option key={t.id} value={t.id}>
-                  {t.city} {t.name} ({t.abbreviation})
+                  {t.city} {t.name} ({t.abbreviation}) · {t.roster.length}
                 </option>
               ))}
             </optgroup>
             <optgroup label="Western Conference">
               {teams.filter(t => t.conference === 'Western').map(t => (
                 <option key={t.id} value={t.id}>
-                  {t.city} {t.name} ({t.abbreviation})
+                  {t.city} {t.name} ({t.abbreviation}) · {t.roster.length}
                 </option>
               ))}
             </optgroup>

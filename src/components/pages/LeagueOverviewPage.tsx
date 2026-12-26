@@ -262,8 +262,8 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
           <span>
             {latestSync
               ? latestSync.mode === 'rosters_and_contracts'
-                ? 'Live rosters & contracts'
-                : 'Live ESPN rosters'
+                ? `Live ESPN rosters & contracts · ${meta.counts.teams}/30 teams · ${meta.counts.playersAndContracts} players`
+                : `Live ESPN rosters · ${meta.counts.teams}/30 teams · ${meta.counts.playersAndContracts} players`
               : 'SQLite seed snapshot'}
           </span>
           <span aria-hidden="true" className="text-neutral-600">·</span>
@@ -474,6 +474,7 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
                   Franchise {renderSortIcon('name')}
                 </th>
                 <th className="py-3 px-3 font-normal text-neutral-400">Conf</th>
+                <th className="py-3 px-3 font-normal text-center text-neutral-400">Roster</th>
                 <th 
                   className="py-3 px-3 font-normal text-right cursor-pointer hover:text-white transition-colors"
                   onClick={() => handleSort('payroll')}
@@ -517,7 +518,7 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
             <tbody className="divide-y divide-neutral-800/80 font-mono">
               {filteredAndSortedTeams.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-neutral-400">
+                  <td colSpan={12} className="py-8 text-center text-neutral-400">
                     No NBA franchises match your selected filter criteria.
                   </td>
                 </tr>
@@ -563,6 +564,11 @@ export const LeagueOverviewPage: React.FC<LeagueOverviewPageProps> = ({
                       {/* Conf */}
                       <td className="py-3 px-3 text-neutral-400 text-[11px]">
                         {team.conference.slice(0, 4)}
+                      </td>
+
+                      {/* Live Roster Count */}
+                      <td className="py-3 px-3 text-center text-neutral-300 tabular-nums">
+                        {team.roster.length}
                       </td>
 
                       {/* Active Payroll */}

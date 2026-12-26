@@ -222,7 +222,7 @@ function extractPlayerFromDescription(text: string): string {
   const match = cleaned.match(
     /^(?:Signed|Waived|Released|Claimed|Re-signed|Converted|Traded|Acquired|Exercised|Declined|Extended)\s+(?:(?:guard|forward|center|PG|SG|SF|PF|C|G|F)\s+)?([A-Z][a-zA-Z'’.-]+(?:\s+[A-Z][a-zA-Z'’.-]+){1,2})/
   );
-  return match?.[1]?.trim() ?? 'League Move';
+  return match?.[1]?.trim().replace(/[.,]+$/, '') ?? 'League Move';
 }
 
 function estimateMinimumSalary(experienceYears: number, _baseMinSalary: number, isTwoWay: boolean): number {

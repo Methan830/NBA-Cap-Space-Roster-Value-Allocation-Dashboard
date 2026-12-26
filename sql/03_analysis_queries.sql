@@ -93,7 +93,7 @@ SELECT
   ) AS pctOfPayroll
 FROM v_player_contracts vpc
 JOIN v_team_payroll_totals tpt ON tpt.team_id = vpc.team_id
-ORDER BY vpc.team_id ASC, vpc.sort_order ASC, vpc.current_salary DESC;
+ORDER BY vpc.team_id ASC, vpc.current_salary DESC, vpc.player_name ASC;
 
 -- @query: free_agents
 -- Returns free agent candidate pool ordered by projected annual salary.

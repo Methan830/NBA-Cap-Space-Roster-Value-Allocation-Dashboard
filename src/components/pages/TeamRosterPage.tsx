@@ -8,7 +8,8 @@ import {
   User, 
   Award,
   ChevronDown,
-  Info
+  Info,
+  ExternalLink
 } from 'lucide-react';
 import { CapRules, ContractDataSource, Position, RosterTier, TaxBracket, Team, TeamFinancialDelta } from '../../types/nba';
 import { calculateTeamSummary, formatCurrency, formatDeltaCurrency, formatPercent } from '../../utils/capCalculations';
@@ -21,6 +22,29 @@ interface TeamRosterPageProps {
   rules: CapRules;
   taxBrackets: TaxBracket[];
   financialDelta?: TeamFinancialDelta | null;
+}
+
+type RosterSort = 'salary' | 'surplus' | 'age' | 'years' | 'name';
+
+const ESPN_ROSTER_SLUG: Record<string, string> = {
+  GSW: 'gs',
+  NYK: 'ny',
+  NOP: 'no',
+  SAS: 'sa',
+  UTA: 'utah',
+  WAS: 'wsh'
+};
+
+function getEspnTeamUrl(abbreviation: string): string {
+  const slug = (ESPN_ROSTER_SLUG[abbreviation.toUpperCase()] ?? abbreviation).toLowerCase();
+  return `https://www.espn.com/nba/team/roster/_/name/${slug}`;
+}
+
+function getEspnPlayerUrl(externalId?: string): string | null {
+  if (!externalId?.startsWith('espn:')) return null;
+  const numericId = externalId.slice(5);
+  if (!/^\d+$/.test(numericId)) return null;
+  return `https://www.espn.com/nba/player/_/id/${numericId}`;
 }
 
 function getSourceLabel(source?: ContractDataSource): { text: string; className: string } {
@@ -46,11 +70,24 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
   const [positionFilter, setPositionFilter] = useState<'All' | Position>('All');
   const [tierFilter, setTierFilter] = useState<'All' | RosterTier>('All');
   const [optionFilter, setOptionFilter] = useState<string>('All');
+  const [sortBy, setSortBy] = useState<RosterSort>('salary');
 
   // Currently selected team
   const currentTeam = useMemo(() => {
     return teams.find(t => t.id === selectedTeamId) || teams[0];
   }, [teams, selectedTeamId]);
+
+  const liveEspnCount = useMemo(() => {
+    return currentTeam.roster.filter((p) => p.externalId?.startsWith('espn:')).length;
+  }, [currentTeam]);
+
+  const latestTeamSync = useMemo(() => {
+    const timestamps = currentTeam.roster
+      .map((p) => p.lastSyncedAt)
+      .filter((t): t is string => Boolean(t))
+      .sort();
+    return timestamps[timestamps.length - 1] ?? null;
+  }, [currentTeam]);
 
   // Financial summary of selected team
   const summary = useMemo(() => {
@@ -62,15 +99,19 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
     return currentTeam.roster.reduce((sum, p) => sum + (p.contract?.guaranteedAmount || 0), 0);
   }, [currentTeam]);
 
-  // Filtered roster
+  // Filtered and sorted roster (highest salary first by default)
   const filteredRoster = useMemo(() => {
-    return currentTeam.roster.filter((player) => {
+    const filtered = currentTeam.roster.filter((player) => {
       // Search
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q || player.name.toLowerCase().includes(q) || player.jerseyNumber.includes(q);
 
-      // Pos Filter
-      const matchesPos = positionFilter === 'All' || player.position === positionFilter;
+      // Pos Filter (include general G/F ESPN positions seamlessly)
+      const matchesPos =
+        positionFilter === 'All' ||
+        player.position === positionFilter ||
+        ((positionFilter === 'PG' || positionFilter === 'SG') && player.position === 'G') ||
+        ((positionFilter === 'SF' || positionFilter === 'PF') && player.position === 'F');
 
       // Tier Filter
       const matchesTier = tierFilter === 'All' || player.tier === tierFilter;
@@ -83,7 +124,23 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
 
       return matchesSearch && matchesPos && matchesTier && matchesOption;
     });
-  }, [currentTeam, searchQuery, positionFilter, tierFilter, optionFilter]);
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'name':
+          return a.name.localeCompare(b.name);
+        case 'age':
+          return a.age - b.age || b.contract.currentSalary - a.contract.currentSalary;
+        case 'years':
+          return b.contract.yearsRemaining - a.contract.yearsRemaining || b.contract.currentSalary - a.contract.currentSalary;
+        case 'surplus':
+          return (b.estimatedMarketValue - b.contract.currentSalary) - (a.estimatedMarketValue - a.contract.currentSalary);
+        case 'salary':
+        default:
+          return b.contract.currentSalary - a.contract.currentSalary || a.name.localeCompare(b.name);
+      }
+    });
+  }, [currentTeam, searchQuery, positionFilter, tierFilter, optionFilter, sortBy]);
 
   const getTierBadge = (tier: RosterTier) => {
     switch (tier) {
@@ -134,6 +191,14 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
     );
   };
 
+  const syncDateLabel = latestTeamSync
+    ? new Date(latestTeamSync).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      })
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Team Header & Franchise Selector */}
@@ -148,14 +213,14 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
           {/* Team Brand Info & Dropdown */}
           <div className="flex items-center gap-4">
             <div 
-              className="w-14 h-14 rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg border border-neutral-700/60 font-mono"
+              className="w-14 h-14 rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg border border-neutral-700/60 font-mono shrink-0"
               style={{ backgroundColor: currentTeam.primaryColor }}
             >
               {currentTeam.abbreviation}
             </div>
 
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className="text-2xl font-bold font-['Outfit'] text-white">
                   {currentTeam.city} {currentTeam.name}
                 </h1>
@@ -164,8 +229,38 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
                 </span>
               </div>
 
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
+                <span className="tabular-nums text-neutral-300">
+                  {currentTeam.roster.length} active players
+                </span>
+                {liveEspnCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-neutral-600">·</span>
+                    <span className="text-sky-400">
+                      ESPN Live ({liveEspnCount}/{currentTeam.roster.length})
+                    </span>
+                  </>
+                )}
+                {syncDateLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-neutral-600">·</span>
+                    <span>Synced {syncDateLabel}</span>
+                  </>
+                )}
+                <span aria-hidden="true" className="text-neutral-600">·</span>
+                <a
+                  href={getEspnTeamUrl(currentTeam.abbreviation)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-orange-400 hover:text-orange-300 transition-colors"
+                >
+                  <span>ESPN Roster</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
               {/* Franchise Quick Switcher */}
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="text-xs text-neutral-400">Switch Franchise:</span>
                 <select
                   value={selectedTeamId}
@@ -175,12 +270,12 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
                 >
                   {teams.map(t => (
                     <option key={t.id} value={t.id}>
-                      {t.city} {t.name} ({t.abbreviation})
+                      {t.city} {t.name} ({t.abbreviation}) · {t.roster.length} players
                     </option>
                   ))}
                 </select>
                 {currentTeam.isRepeaterTaxpayer && (
-                  <span className="text-[11px] font-medium text-rose-400 bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 rounded ml-2">
+                  <span className="text-[11px] font-medium text-rose-400 bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 rounded">
                     Repeater Tax Status
                   </span>
                 )}
@@ -258,10 +353,12 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
             className="bg-[#0E121A] border border-neutral-700 text-white text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus:border-orange-500 cursor-pointer"
           >
             <option value="All">All Positions</option>
-            <option value="PG">Point Guard (PG)</option>
-            <option value="SG">Shooting Guard (SG)</option>
-            <option value="SF">Small Forward (SF)</option>
-            <option value="PF">Power Forward (PF)</option>
+            <option value="G">Guard (G)</option>
+            <option value="PG">Point Guard (PG / G)</option>
+            <option value="SG">Shooting Guard (SG / G)</option>
+            <option value="F">Forward (F)</option>
+            <option value="SF">Small Forward (SF / F)</option>
+            <option value="PF">Power Forward (PF / F)</option>
             <option value="C">Center (C)</option>
           </select>
 
@@ -289,6 +386,20 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
             <option value="All">All Contract Types</option>
             <option value="Option">Has Player/Team Option</option>
             <option value="Expiring">Expiring This Season</option>
+          </select>
+
+          {/* Sort Order */}
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as RosterSort)}
+            aria-label="Sort roster players"
+            className="bg-[#0E121A] border border-neutral-700 text-white text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus:border-orange-500 cursor-pointer"
+          >
+            <option value="salary">Sort: Salary (High–Low)</option>
+            <option value="surplus">Sort: Surplus Value</option>
+            <option value="years">Sort: Years Remaining</option>
+            <option value="age">Sort: Age (Youngest)</option>
+            <option value="name">Sort: Name (A–Z)</option>
           </select>
         </div>
       </div>
@@ -325,6 +436,7 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
                   const salary = player.contract?.currentSalary || 0;
                   const pctOfPayroll = summary.activePayroll > 0 ? (salary / summary.activePayroll) : 0;
                   const surplus = player.estimatedMarketValue - salary;
+                  const espnUrl = getEspnPlayerUrl(player.externalId);
 
                   return (
                     <tr key={player.id} className="hover:bg-neutral-800/40 transition-colors">
@@ -335,9 +447,21 @@ export const TeamRosterPage: React.FC<TeamRosterPageProps> = ({
                             #{player.jerseyNumber}
                           </span>
                           <div>
-                            <span className="font-semibold text-white block">
-                              {player.name}
-                            </span>
+                            {espnUrl ? (
+                              <a
+                                href={espnUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-white hover:text-orange-400 inline-flex items-center gap-1 transition-colors"
+                              >
+                                <span>{player.name}</span>
+                                <ExternalLink className="w-2.5 h-2.5 text-neutral-500" />
+                              </a>
+                            ) : (
+                              <span className="font-semibold text-white block">
+                                {player.name}
+                              </span>
+                            )}
                             {player.notes && (
                               <span className="text-[10px] text-neutral-400 block line-clamp-1 font-mono">
                                 {player.notes}
